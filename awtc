@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Create a detached sibling and print a Gradle command for review."""
+import argparse
+import os
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    p.add_argument('source', type=Path, help='clean Git repository root')
+    p.add_argument('name', help='new sibling directory name')
+    p.add_argument('--trust-source', required=True, action='store_true',
+                   help='I trust the repository, Git configuration and build scripts')
+    p.add_argument('--dry-run', action='store_true', help='only show the plan')
+    p.add_argument('--offline', action='store_true', help='suggest offline resolution')
+    p.add_argument('--task', default='help', help='one Gradle task (default: help)')
+    a = p.parse_args()
+
+    allowed = {'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'GIT_PAGER', 'GIT_TERMINAL_PROMPT'}
+    if any(k.startswith('GIT_') and k not in allowed for k in os.environ):
+        p.error('unset Git overrides first')
+    if (a.source.is_symlink() or a.name in ('', '.', '..') or '/' in a.name
+            or not a.name.isprintable()):
+        p.error('use a real source and a single sibling name')
+    if not re.fullmatch(r':?[\w.][\w.-]*(?::[\w.][\w.-]*)*', a.task):
+        p.error('expected a single Gradle task such as :app:assembleDebug')
+    src = a.source.resolve()
+    dst = src.parent / a.name
+    if os.path.lexists(dst):
+        p.error('destination already exists')
+
+    def git(*args):
+        return subprocess.check_output([
+            'git', '--no-optional-locks', '-c', 'core.hooksPath=/dev/null',
+            '-C', src, *args])
+
+    if Path(os.fsdecode(git('rev-parse', '--show-toplevel')[:-1])) != src:
+        p.error('expected repository root')
+    rev = git('rev-parse', '--verify', 'HEAD^{commit}').decode().strip()
+    if git('status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none'):
+        p.error('dirty source')
+    wrapper = src / 'gradlew'
+    if (not git('ls-tree', rev, '--', 'gradlew').startswith(b'100755 blob ')
+            or wrapper.is_symlink() or not wrapper.is_file() or not os.access(wrapper, os.X_OK)):
+        p.error('expected a tracked executable regular file named gradlew at the project root')
+    paths = git('ls-tree', '-rz', '--name-only', rev)
+    if any(b'.gradle' in path.lower().split(b'/') for path in paths.split(b'\0')):
+        p.error('refusing tracked .gradle paths')
+
+    print('Plan' if a.dry_run else 'Creating', repr(str(dst)), rev, flush=True)
+    if not a.dry_run:
+        dst.mkdir(mode=0o700)
+        git('worktree', 'add', '--detach', str(dst), rev)
+    command = ['./gradlew', '--build-cache']
+    if a.offline:
+        command.append('--offline')
+    print('cd', shlex.quote(str(dst)), '&&', shlex.join(command + [a.task]))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))
