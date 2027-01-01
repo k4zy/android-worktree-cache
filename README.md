@@ -88,6 +88,16 @@ and non-cacheable tasks can limit reuse. Speedups aren't guaranteed.
 awtc never copies or links mutable caches. Git checks out tracked files
 and awtc rejects tracked `.gradle` paths.
 
+### Optional example: warm the build cache
+
+Run this command in the source project to populate the cache, then run
+the same command in the new worktree. Substitute your project's equivalent
+task in both places. awtc never runs Gradle.
+
+```sh
+./gradlew --build-cache :app:assembleDemoDebug
+```
+
 ### Android SDK setup (unreleased)
 
 After checkout, awtc creates a private (0600) root `local.properties`
