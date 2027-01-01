@@ -6,10 +6,11 @@ command you can review. This proof of concept never starts Gradle.
 ## Try it
 
 Use Python 3.8+ (standard library), modern Git and a POSIX shell on macOS
-or Linux. Once the branch is available, clone it and review the executable.
+or Linux. Clone the repository and review the executable.
+For testing before the initial PR is merged, switch to `feat/initial-awtc` after cloning.
 
 ```sh
-git clone --branch feat/initial-awtc https://github.com/k4zy/android-worktree-cache.git
+git clone https://github.com/k4zy/android-worktree-cache.git
 cd android-worktree-cache
 less awtc
 python3 test.py -v
