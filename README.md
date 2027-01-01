@@ -3,6 +3,8 @@
 Create a detached Git worktree beside an Android project and print a quoted
 `cd` command. awtc never starts Gradle.
 
+See the [agent guide](docs/agents.md) for scripted use, verification and cleanup.
+
 ## Install
 
 Starting with **v0.1.1** (forthcoming), install on macOS or Linux

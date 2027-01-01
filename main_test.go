@@ -182,6 +182,7 @@ func TestWorktree(t *testing.T) {
 	f := setup(t)
 	help := f.cli(0, "--help")
 	if f.cli(0, "--version") != "dev\n" || !strings.Contains(help, "--trust-source") ||
+		!strings.Contains(help, "https://github.com/k4zy/android-worktree-cache/blob/main/docs/agents.md") ||
 		strings.Contains(help, "--task") || strings.Contains(help, "--offline") {
 		t.Fatal("help/version")
 	}

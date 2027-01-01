@@ -22,7 +22,9 @@ Create a detached sibling of a clean Git repository and print a cd command.
   --trust-source  Trust the repository, Git configuration and build scripts
   --dry-run       Only show the plan
   --version       Print version
-  -h, --help      Show help`
+  -h, --help      Show help
+
+Agent guide: https://github.com/k4zy/android-worktree-cache/blob/main/docs/agents.md`
 
 type guard string
 
