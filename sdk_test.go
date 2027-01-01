@@ -82,7 +82,7 @@ func TestSDKCLI(t *testing.T) {
 				absent(t, f.root+"/new")
 				return
 			}
-			if !strings.Contains(log, "./gradlew") || strings.Contains(log, "ANDROID_HOME") != (want == "") {
+			if !strings.Contains(log, "cd "+quote(f.root+"/new")) || strings.Contains(log, "ANDROID_HOME") != (want == "") {
 				t.Fatalf("unexpected CLI output %s", log)
 			}
 			if input != "" && read(t, src) != input {
