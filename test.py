@@ -69,6 +69,34 @@ class TestCLI(unittest.TestCase):
         self.cli('new')
         self.assertFalse((self.root / 'new').exists())
 
+    def test_wrapper(self):
+        wrapper = self.src / 'gradlew'
+
+        def rejected():
+            self.assertEqual(self.git('status', '--porcelain'), b'')
+            self.cli('new')
+            self.cli('new', '--dry-run')
+            self.assertFalse((self.root / 'new').exists())
+
+        wrapper.rename(self.src / 'script')
+        self.commit()
+        rejected()
+        wrapper.symlink_to('script')
+        self.commit()
+        rejected()
+        wrapper.unlink()
+        wrapper.write_text('#!/bin/sh\n')
+        wrapper.chmod(0o644)
+        self.commit()
+        rejected()
+        self.git('config', 'core.filemode', 'false')
+        wrapper.chmod(0o755)
+        rejected()  # Executable locally, but not in HEAD.
+        self.git('update-index', '--chmod=+x', 'gradlew')
+        self.commit()
+        wrapper.chmod(0o644)
+        rejected()  # Executable in HEAD, but not locally.
+
     def test_tracked_cache_link(self):
         module = self.src / 'module'
         module.mkdir()
@@ -99,6 +127,8 @@ class TestCLI(unittest.TestCase):
                          ['--build-cache', '--offline', ':app:assembleDebug'])
         self.assertFalse((self.root / 'injected').exists())
         self.cli(name)
+        self.git('-C', '../' + name, 'switch', '-q', '-c', 'feature')
+        self.assertEqual(self.git('branch', '--show-current', cwd=dst), b'feature\n')
 
 
 if __name__ == '__main__':

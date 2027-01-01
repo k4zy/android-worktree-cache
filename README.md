@@ -23,25 +23,36 @@ ln -s "$PWD/awtc" "$HOME/.local/bin/awtc"
 awtc --help
 ```
 
-From a clean, trusted project root with an executable Gradle wrapper,
-choose a new sibling name and a task your project supports.
+Start at a clean, trusted project root. Git must track `gradlew` there as
+an executable regular file. Symlinks are rejected. Choose a new sibling
+name and a task your project supports.
+
+For cache hits on the first worktree build, Gradle's build cache must
+already contain compatible outputs. To populate it, run
+`./gradlew --build-cache :app:assembleDebug` in the original project first.
 
 ```sh
 awtc . review --trust-source --dry-run --task :app:assembleDebug
 awtc . review --trust-source --task :app:assembleDebug
 ```
 
-The first command previews the plan. The second checks out the same HEAD.
-Review the last line before running it in your shell. It changes into the
+The first command previews the plan. The second starts `review` at the
+source commit with **detached HEAD**. To start developing immediately,
+create a branch in the new worktree from the original project root.
+
+```sh
+git -C ../review switch -c feature
+```
+
+Review the last line printed by awtc before running it in your shell. It changes into the
 new worktree and runs `./gradlew --build-cache :app:assembleDebug`.
 The task defaults to `help`. Add `--offline` only if the wrapper distribution
 and dependencies are ready. Offline mode does not sandbox scripts.
 
 ## What gets reused?
 
-Run the same task with `--build-cache` in the original project first to
-populate Gradle's local build cache. Use the same Gradle user home in both
-worktrees. Gradle can restore cacheable task outputs when input keys match.
+Use the same Gradle user home in both worktrees for local cache reuse.
+Gradle can restore cacheable task outputs when input keys match.
 Check the build output for `FROM-CACHE`. Changed inputs, absolute paths
 and non-cacheable tasks can limit reuse. Speedups aren't guaranteed.
 
@@ -59,8 +70,7 @@ be clean, including untracked files but excluding ignored files.
 
 Existing destinations are refused. A failed checkout may leave a partial
 directory or registration for inspection. There is no automatic cleanup.
-Use `git worktree list` to inspect worktrees and `git switch -c my-feature`
-in the new one to keep developing on a branch.
+Use `git worktree list` to inspect worktrees.
 
 ## Earlier benchmark
 
