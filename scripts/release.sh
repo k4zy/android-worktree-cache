@@ -31,6 +31,7 @@ for target in {darwin,linux}_{amd64,arm64}; do
 done
 "$stage/$native/awtc" --help
 test "$("$stage/$native/awtc" --version)" = "$version"
+cp install.sh "$out/"
 cd "$out"
-shasum -a 256 *.tar.gz > SHA256SUMS
+shasum -a 256 install.sh *.tar.gz > SHA256SUMS
 shasum -a 256 -c SHA256SUMS
