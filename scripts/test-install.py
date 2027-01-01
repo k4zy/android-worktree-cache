@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -22,6 +23,10 @@ with tempfile.TemporaryDirectory() as tmp:
     curl = root / "curl"
     curl.write_text("""#!/bin/sh
 set -eu
+if [ "$#" = 4 ] && [ "$4" = "$INSTALLER" ]; then
+  cat "$HOME/install.sh"
+  exit
+fi
 echo "$9" >> "$HOME/requests"
 case "$9" in
   "$BASE/SHA256SUMS"|"$BASE/$NAME") cp "$HOME/${9##*/}" "$8" ;;
@@ -30,8 +35,10 @@ esac
 """)
     curl.chmod(0o755)
     base = "https://github.com/k4zy/android-worktree-cache/releases/download/" + version
+    (root / "install.sh").write_bytes(script)
+    latest = "https://github.com/k4zy/android-worktree-cache/releases/latest/download/install.sh"
     env = dict(os.environ, HOME=str(root), PATH=str(root) + ":" + os.environ["PATH"],
-               BASE=base, NAME=name)
+               BASE=base, NAME=name, INSTALLER=latest)
     default = root / ".local/bin/awtc"
     custom = root / "custom bin"
     target = custom / "awtc"
@@ -40,7 +47,8 @@ esac
     requests = root / "requests"
 
     def run(*args, success=False):
-        result = subprocess.run(["sh", "-s", "--", *args], input=script,
+        pipeline = """curl -qfsSL --proto '=https' "$INSTALLER" | bash -s -- "$@" """
+        result = subprocess.run(["bash", "-o", "pipefail", "-c", pipeline, "test", *args],
                                 env=env, capture_output=True)
         assert (result.returncode == 0) == success, (args, result.stderr)
         assert not list(root.rglob(".awtc-*"))
@@ -60,6 +68,15 @@ esac
     run(*pin, success=True)
     assert requests.read_text().splitlines() == [base + "/SHA256SUMS", base + "/" + name]
     assert subprocess.check_output([default, "--version"], text=True).strip() == version
+    # Exercise the fallback with only standard installer and fixture tools.
+    for tool in "bash cat cp awk uname mkdir mktemp rm tar gzip chmod ln shasum".split():
+        (root / tool).symlink_to(shutil.which(tool))
+    original_path = env["PATH"]
+    env["PATH"] = str(root)
+    fallback = root / "fallback"
+    run(*pin, "--bin-dir", str(fallback), success=True)
+    assert (fallback / "awtc").read_bytes() == default.read_bytes()
+    env["PATH"] = original_path
     previous = default.read_bytes()
     run(*pin)
     assert default.read_bytes() == previous
@@ -88,22 +105,26 @@ esac
         run(*options)
         assert not target.exists()
 
-    for extra, kind in [("../escape", b"0"), ("awtc", b"0"), ("other", b"0"),
-                        (None, b"2"), (None, b"1"), (None, b"0")]:
+    pair = ["awtc", "LICENSE"]
+    cases = [(pair + [extra], None, b"0") for extra in ("../escape", "awtc", "other")]
+    cases += [([bad, "LICENSE"], None, b"0") for bad in ("../awtc", "/awtc", "LICENSE")]
+    cases += [(pair, member, kind) for member in pair for kind in (b"2", b"1")]
+    cases += [(["awtc"], None, b"0"), (pair, None, b"0")]
+    for names, link, kind in cases:
         with gzip.GzipFile(str(archive), "wb", mtime=0) as stream, \
                 tarfile.open(fileobj=stream, mode="w") as tar:
-            for member in ["awtc", "LICENSE"] + ([extra] if extra else []):
+            for member in names:
                 entry = tarfile.TarInfo(member)
-                if member == "awtc" and kind != b"0":
+                if member == link:
                     entry.type = kind
-                    entry.linkname = "LICENSE"
+                    entry.linkname = "LICENSE" if link == "awtc" else "awtc"
                     tar.addfile(entry)
                 else:
                     payload = b'#!/bin/sh\ntouch "$HOME/executed"\n'
                     entry.size = len(payload)
                     tar.addfile(entry, io.BytesIO(payload))
         sums.write_text(checksum())
-        good = extra is None and kind == b"0"
+        good = names == pair and link is None
         run(*options, success=good)
         assert target.exists() == good
         assert not (custom / "escape").exists()

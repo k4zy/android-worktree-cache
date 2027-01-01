@@ -6,10 +6,12 @@ command you can review. This proof of concept never starts Gradle.
 ## Install
 
 Starting with **v0.1.1** (forthcoming), install on macOS or Linux
-(amd64 or arm64) with curl, sh and Python 3.8+. Using awtc requires modern Git.
+(amd64 or arm64) with Bash 3.2+, curl, tar, awk and either sha256sum or shasum.
+The standalone binary needs modern Git. For CI, enable `set -o pipefail` in
+the calling Bash shell so a failed installer download fails the step.
 
 ```sh
-curl -qfsSL --proto '=https' https://github.com/k4zy/android-worktree-cache/releases/latest/download/install.sh | sh -s -- --version v0.1.1
+curl -qfsSL --proto '=https' https://github.com/k4zy/android-worktree-cache/releases/latest/download/install.sh | bash -s -- --version v0.1.1
 ```
 
 The URL fetches the latest installer. The required version pins the binary.
@@ -23,7 +25,7 @@ a fresh directory. Inspect the file before running the last command.
 ```sh
 curl -qfsSL --proto '=https' -o install.sh https://github.com/k4zy/android-worktree-cache/releases/download/v0.1.1/install.sh
 cat install.sh
-sh install.sh --version v0.1.1
+bash install.sh --version v0.1.1
 ```
 
 The installer writes to `$HOME/.local/bin` and leaves your shell configuration
@@ -39,7 +41,7 @@ directory you control with no symlink components.
 To build from a reviewed checkout
 with Go 1.27.5 (standard library only), run the following. Local builds
 report `dev`. The final two commands build and check all four archives in a
-new directory and test the native installer offline.
+new directory and test the native installer offline using a Python 3 fixture.
 
 ```sh
 export CGO_ENABLED=0 GOTOOLCHAIN=local
