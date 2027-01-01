@@ -5,48 +5,49 @@ command you can review. This proof of concept never starts Gradle.
 
 ## Install
 
-When [v0.1.0](https://github.com/k4zy/android-worktree-cache/releases/tag/v0.1.0)
-is released, use the standalone binary for macOS or Linux on amd64 or arm64.
-You need modern Git and a POSIX shell. Run this in a fresh directory with
-curl, tar and shasum. It verifies the archive against the release checksum
-and installs for your account only.
+Starting with **v0.1.1** (forthcoming), install on macOS or Linux
+(amd64 or arm64) with curl, sh and Python 3.8+. Using awtc requires modern Git.
 
 ```sh
-(
-  set -eu
-  case "$(uname -s)" in
-    Darwin) os=darwin ;;
-    Linux) os=linux ;;
-    *) exit 1 ;;
-  esac
-  case "$(uname -m)" in
-    x86_64) arch=amd64 ;;
-    arm64|aarch64) arch=arm64 ;;
-    *) exit 1 ;;
-  esac
-  base=https://github.com/k4zy/android-worktree-cache/releases/download/v0.1.0
-  file=awtc_${os}_${arch}.tar.gz
-  curl -fsSLO "$base/$file"
-  curl -fsSLO "$base/SHA256SUMS"
-  awk -v f="$file" '$2 == f {print $1 "  " f}' SHA256SUMS | shasum -a 256 -c -
-  tar -xzf "$file" awtc
-  mkdir -p "$HOME/.local/bin"
-  install -m 755 awtc "$HOME/.local/bin/awtc"
-  "$HOME/.local/bin/awtc" --version
-)
+curl -qfsSL --proto '=https' https://github.com/k4zy/android-worktree-cache/releases/latest/download/install.sh | sh -s -- --version v0.1.1
 ```
 
-Include `$HOME/.local/bin` on your PATH. To build from a reviewed checkout
+The URL fetches the latest installer. The required version pins the binary.
+To install the original release once the installer is published, use
+`--version v0.1.0`. The installer checks the archive against that release's
+SHA256SUMS. This detects corruption and relies on trust in the GitHub release.
+
+To review the script first and pin both downloads, run these commands in
+a fresh directory. Inspect the file before running the last command.
+
+```sh
+curl -qfsSL --proto '=https' -o install.sh https://github.com/k4zy/android-worktree-cache/releases/download/v0.1.1/install.sh
+cat install.sh
+sh install.sh --version v0.1.1
+```
+
+The installer writes to `$HOME/.local/bin` and leaves your shell configuration
+alone. For the current shell, run `export PATH="$HOME/.local/bin:$PATH"`,
+then `awtc --version`. It refuses any existing `awtc`, including manual
+installs and symlinks. For upgrades or repeat installs, append
+`--bin-dir "$HOME/.local/awtc-v0.1.1/bin"` to the installer arguments
+and put that directory first on PATH. Choose a fresh absolute path in a
+directory you control with no symlink components.
+
+## Build from source
+
+To build from a reviewed checkout
 with Go 1.27.5 (standard library only), run the following. Local builds
-report `dev`. The final command builds and verifies all four archives in a
-new directory without publishing.
+report `dev`. The final two commands build and check all four archives in a
+new directory and test the native installer offline.
 
 ```sh
 export CGO_ENABLED=0 GOTOOLCHAIN=local
 go test ./... && go vet ./...
 go build -o awtc .
 ./awtc --help
-bash scripts/release.sh v0.1.0 dist
+bash scripts/release.sh v0.1.1 dist
+python3 scripts/test-install.py dist v0.1.1
 ```
 
 ## Try it
