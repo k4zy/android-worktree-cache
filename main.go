@@ -1,4 +1,4 @@
-// awtc creates a detached sibling and prints a Gradle command for review.
+// awtc creates a detached sibling and prints a shell-quoted cd command.
 package main
 
 import (
@@ -16,15 +16,15 @@ import (
 
 var version = "dev"
 
-const usage = `Usage: awtc --trust-source [--dry-run] [--offline] [--task TASK] [--] SOURCE NAME
+const usage = `Usage: awtc --trust-source [--dry-run] [--] SOURCE NAME
 
-Create a detached sibling of a clean Git repository and print a Gradle command.
+Create a detached sibling of a clean Git repository and print a cd command.
   --trust-source  Trust the repository, Git configuration and build scripts
   --dry-run       Only show the plan
-  --offline       Suggest offline resolution
-  --task TASK     One Gradle task (default help)
   --version       Print version
-  -h, --help      Show help`
+  -h, --help      Show help
+
+Agent guide: https://github.com/k4zy/android-worktree-cache/blob/main/docs/agents.md`
 
 type guard string
 
@@ -84,10 +84,10 @@ func parse(args []string) (options, error) {
 	if len(pos) != 2 || !o.trust {
 		return o, guard("expected --trust-source SOURCE NAME (see --help)")
 	}
-	if o.task == "" {
+	if o.offline && o.task == "" {
 		o.task = "help"
 	}
-	if !taskPattern.MatchString(o.task) {
+	if o.task != "" && !taskPattern.MatchString(o.task) {
 		return o, guard("expected a single Gradle task such as :app:assembleDebug")
 	}
 	o.source, o.name = pos[0], pos[1]
@@ -203,16 +203,28 @@ func run(o options) error {
 	if !tracked || err != nil || !info.Mode().IsRegular() || syscall.Access(wrapper, execute) != nil {
 		return guard("expected a tracked executable regular file named gradlew at the project root")
 	}
+	// Preserve the two-line stdout format for legacy invocations.
+	progress := os.Stderr
+	if o.task != "" {
+		progress = os.Stdout
+	}
 	if o.dry {
-		fmt.Printf("Plan %q %s\n", dst, rev)
+		fmt.Fprintf(progress, "Plan %q %s\n", dst, rev)
 	} else {
-		fmt.Printf("Creating %q %s\n", dst, rev)
+		fmt.Fprintf(progress, "Creating %q %s\n", dst, rev)
 		if err = os.Mkdir(dst, 0700); err != nil {
 			return err
 		}
 		if _, err = git("worktree", "add", "--detach", dst, rev); err != nil {
 			return err
 		}
+		if !setupSDK(src, dst) {
+			fmt.Fprintln(os.Stderr, "awtc: SDK setup skipped; check local.properties or set ANDROID_HOME")
+		}
+	}
+	if o.task == "" {
+		fmt.Println("cd", quote(dst))
+		return nil
 	}
 	flags := "--build-cache"
 	if o.offline {

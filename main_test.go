@@ -180,7 +180,10 @@ func TestTrackedCache(t *testing.T) {
 
 func TestWorktree(t *testing.T) {
 	f := setup(t)
-	if f.cli(0, "--version") != "dev\n" || !strings.Contains(f.cli(0, "--help"), "--trust-source") {
+	help := f.cli(0, "--help")
+	if f.cli(0, "--version") != "dev\n" || !strings.Contains(help, "--trust-source") ||
+		!strings.Contains(help, "https://github.com/k4zy/android-worktree-cache/blob/main/docs/agents.md") ||
+		strings.Contains(help, "--task") || strings.Contains(help, "--offline") {
 		t.Fatal("help/version")
 	}
 	name := "team's 日本 $(touch injected)"
@@ -188,28 +191,42 @@ func TestWorktree(t *testing.T) {
 	check(t, os.WriteFile(f.src+"/.git/hooks/post-checkout", []byte("#!/bin/sh\ntouch \"$HOME/hook\"\n"), 0755))
 	before := f.git("worktree", "list", "--porcelain")
 	plan := f.cli(0, f.src, name, "--trust-source", "--dry-run")
-	if !strings.HasSuffix(plan, "&& ./gradlew --build-cache help\n") || before != f.git("worktree", "list", "--porcelain") {
+	if plan != "cd "+quote(dst)+"\n" || before != f.git("worktree", "list", "--porcelain") {
 		t.Fatal(plan)
 	}
 	absent(t, dst)
-	task := ":app:assembleDebug"
-	out := f.cli(0, f.src, name, "--trust-source", "--task", task, "--offline")
+	out := f.cli(0, f.src, name, "--trust-source")
+	if out != plan || f.command(0, f.root, "sh", "-c", out+"pwd") != dst+"\n" {
+		t.Fatal(out)
+	}
 	if f.git("-C", dst, "rev-parse", "HEAD") != f.git("rev-parse", "HEAD") || f.git("-C", dst, "branch", "--show-current") != "" {
 		t.Fatal("wrong HEAD")
 	}
 	for _, p := range []string{dst + "/.gradle", dst + "/build", f.root + "/called", f.root + "/hook"} {
 		absent(t, p)
 	}
-	_, line, _ := strings.Cut(out, "\n")
-	f.command(0, f.root, "sh", "-c", line)
-	if read(t, f.root+"/called") != dst+"\n--build-cache\n--offline\n"+task+"\n" {
-		t.Fatal(out)
-	}
 	absent(t, f.root+"/injected")
 	f.cli(2, f.src, name, "--trust-source")
 	f.git("-C", dst, "switch", "-q", "-c", "feature")
 	if f.git("-C", dst, "branch", "--show-current") != "feature\n" {
 		t.Fatal("branch")
+	}
+}
+
+func TestLegacyFlags(t *testing.T) {
+	f := setup(t)
+	dst := f.root + "/review"
+	task := ":app:assembleDebug"
+	out := f.cli(0, f.src, "review", "--trust-source", "--task", task, "--offline")
+	absent(t, f.root+"/called")
+	_, line, _ := strings.Cut(out, "\n")
+	f.command(0, f.root, "sh", "-c", line)
+	if read(t, f.root+"/called") != dst+"\n--build-cache\n--offline\n"+task+"\n" {
+		t.Fatal(out)
+	}
+	out = f.cli(0, "--trust-source", "--offline", f.src, "offline")
+	if !strings.HasSuffix(out, "&& ./gradlew --build-cache --offline help\n") {
+		t.Fatal(out)
 	}
 	out = f.cli(0, "--trust-source", "--task=:app:test", "--", filepath.Base(f.src), "-review")
 	if !strings.HasSuffix(out, "&& ./gradlew --build-cache :app:test\n") {
@@ -225,7 +242,7 @@ func TestFailedCheckout(t *testing.T) {
 	f.git("worktree", "add", "--detach", dst, "HEAD")
 	check(t, os.Rename(dst, dst+"-saved"))
 	before := f.git("worktree", "list", "--porcelain")
-	if out := f.cli(1, f.src, "review", "--trust-source"); strings.Contains(out, "&& ./gradlew") {
+	if out := f.cli(1, f.src, "review", "--trust-source"); out != "" {
 		t.Fatal(out)
 	}
 	if before != f.git("worktree", "list", "--porcelain") {

@@ -1,7 +1,9 @@
 # awtc · Android WorkTree Cache
 
-Create a detached Git worktree beside an Android project and print a Gradle
-command you can review. This proof of concept never starts Gradle.
+Create a detached Git worktree beside an Android project and print a quoted
+`cd` command. awtc never starts Gradle.
+
+See the [agent guide](docs/agents.md) for scripted use, verification and cleanup.
 
 ## Install
 
@@ -52,35 +54,31 @@ bash scripts/release.sh v0.1.1 dist
 python3 scripts/test-install.py dist v0.1.1
 ```
 
-## Try it
+## Quickstart (unreleased)
 
-Start at a clean, trusted project root. Git must track `gradlew` there as
-an executable regular file. Symlinks are rejected. Choose a new sibling
-name and a task your project supports. Use a single printable directory
-name without surrounding whitespace. For leading dashes, put options first,
-as in `awtc --trust-source --dry-run --task=help -- . -review`.
-
-For cache hits on the first worktree build, Gradle's build cache must
-already contain compatible outputs. To populate it, run
-`./gradlew --build-cache :app:assembleDebug` in the original project first.
+From a clean, trusted project root with a tracked, executable regular
+`gradlew` file, choose a new sibling name.
 
 ```sh
-awtc . review --trust-source --dry-run --task :app:assembleDebug
-awtc . review --trust-source --task :app:assembleDebug
+awtc --trust-source --dry-run . review
+awtc --trust-source . review
 ```
 
-The first command previews the plan. The second starts `review` at the
-source commit with **detached HEAD**. To start developing immediately,
-create a branch in the new worktree from the original project root.
+The first command previews the checkout. The second creates `../review`
+at the source commit with **detached HEAD**. Copy the printed `cd` command
+into your shell to enter the worktree. To start a branch there, run
+`git switch -c feature`.
 
-```sh
-git -C ../review switch -c feature
-```
+Standard output contains only the quoted `cd` command. Progress and warnings
+go to standard error. Use a single printable directory name without surrounding
+whitespace. For a leading dash, use `awtc --trust-source -- . -review`.
 
-Review the last line printed by awtc before running it in your shell. It changes into the
-new worktree and runs `./gradlew --build-cache :app:assembleDebug`.
-The task defaults to `help`. Add `--offline` only if the wrapper distribution
-and dependencies are ready. Offline mode does not sandbox scripts.
+### Compatibility with v0.1.1
+
+The deprecated `--task TASK` and `--offline` flags retain the old two-line
+output when explicitly supplied. The final line includes a Gradle command
+with `--build-cache`. Using `--offline` alone selects `help`. awtc only
+prints the command and never executes it.
 
 ## What gets reused?
 
@@ -90,8 +88,39 @@ Check the build output for `FROM-CACHE`. Changed inputs, absolute paths
 and non-cacheable tasks can limit reuse. Speedups aren't guaranteed.
 
 awtc never copies or links mutable caches. Git checks out tracked files
-and awtc rejects tracked `.gradle` paths. Ignored files such as
-`local.properties` stay behind. Configure SDK access separately if needed.
+and awtc rejects tracked `.gradle` paths.
+
+### Optional example: warm the build cache
+
+Run this command in the source project to populate the cache, then run
+the same command in the new worktree. Substitute your project's equivalent
+task in both places. awtc never runs Gradle.
+
+```sh
+./gradlew --build-cache :app:assembleDemoDebug
+```
+
+### Android SDK setup (unreleased)
+
+After checkout, awtc creates a private (0600) root `local.properties`
+only if the file is absent and Git confirms it is ignored and untracked.
+The new file contains just one escaped, absolute `sdk.dir`. Dry runs skip
+SDK setup entirely.
+
+1. awtc tries the last `sdk.dir` in the source root's `local.properties`.
+   Relative paths resolve from that root. The file must be a regular file
+   with one link, at most 1 MiB. Use Java properties byte-stream syntax
+   (Latin-1, backslash escapes, Unicode escapes and continued lines).
+   Invalid Unicode escapes in keys or SDK values invalidate this source.
+2. If that fails, awtc tries an absolute `ANDROID_HOME`. It does not
+   consult `ANDROID_SDK_ROOT`, expand variables or search common locations.
+
+Paths must be printable and point to existing directories without symlink
+components. awtc does not verify installed packages. If neither location
+works or the destination cannot safely be created, awtc warns on stderr
+and still prints the shell command. Check any existing `local.properties`
+or set `ANDROID_HOME` before building. Git still checks out tracked files
+as usual.
 
 ## Trust and lifecycle
 
