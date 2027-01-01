@@ -90,8 +90,29 @@ Check the build output for `FROM-CACHE`. Changed inputs, absolute paths
 and non-cacheable tasks can limit reuse. Speedups aren't guaranteed.
 
 awtc never copies or links mutable caches. Git checks out tracked files
-and awtc rejects tracked `.gradle` paths. Ignored files such as
-`local.properties` stay behind. Configure SDK access separately if needed.
+and awtc rejects tracked `.gradle` paths.
+
+### Android SDK setup (unreleased)
+
+After checkout, awtc creates a private (0600) root `local.properties`
+only if the file is absent and Git confirms it is ignored and untracked.
+The new file contains just one escaped, absolute `sdk.dir`. Dry runs skip
+SDK setup entirely.
+
+1. awtc tries the last `sdk.dir` in the source root's `local.properties`.
+   Relative paths resolve from that root. The file must be a regular file
+   with one link, at most 1 MiB. Use Java properties byte-stream syntax
+   (Latin-1, backslash escapes, Unicode escapes and continued lines).
+   Invalid Unicode escapes in keys or SDK values invalidate this source.
+2. If that fails, awtc tries an absolute `ANDROID_HOME`. It does not
+   consult `ANDROID_SDK_ROOT`, expand variables or search common locations.
+
+Paths must be printable and point to existing directories without symlink
+components. awtc does not verify installed packages. If neither location
+works or the destination cannot safely be created, awtc warns on stderr
+and still prints the Gradle command. Check any existing `local.properties`
+or set `ANDROID_HOME` before building. Git still checks out tracked files
+as usual.
 
 ## Trust and lifecycle
 

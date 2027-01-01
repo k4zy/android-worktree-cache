@@ -213,6 +213,9 @@ func run(o options) error {
 		if _, err = git("worktree", "add", "--detach", dst, rev); err != nil {
 			return err
 		}
+		if !setupSDK(src, dst) {
+			fmt.Fprintln(os.Stderr, "awtc: SDK setup skipped; check local.properties or set ANDROID_HOME")
+		}
 	}
 	flags := "--build-cache"
 	if o.offline {
